@@ -1,4 +1,4 @@
 module Mn2pdf
-  VERSION = "2.77".freeze
-  MN2PDF_JAR_VERSION = "2.77"
+  VERSION = "2.78".freeze
+  MN2PDF_JAR_VERSION = "2.78"
 end
