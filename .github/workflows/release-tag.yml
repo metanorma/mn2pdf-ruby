@@ -45,14 +45,23 @@ jobs:
           MN2PDF_VERSION: ${{ env.MN2PDF_VERSION }}
         run: bundle exec rake release:bump[${MN2PDF_VERSION}]
 
-      - name: Push commit and tag
+      # main is protected (a direct push is rejected for want of the CLA
+      # check), so the bump lands through a pull request with auto-merge;
+      # the tag is pushed either way and the gem publishes from it.
+      - name: Push branch and tag, open the bump pull request
         env:
           MN2PDF_VERSION: ${{ env.MN2PDF_VERSION }}
+          GH_TOKEN: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
         run: |
           git add -u lib/mn2pdf/version.rb
           git commit -m "Bump version to ${MN2PDF_VERSION}"
           git tag v${MN2PDF_VERSION}
-          git push origin HEAD:${GITHUB_REF} --tags
+          git push origin "HEAD:refs/heads/release/v${MN2PDF_VERSION}"
+          git push origin "v${MN2PDF_VERSION}"
+          gh pr create --base main --head "release/v${MN2PDF_VERSION}" \
+            --title "Bump version to ${MN2PDF_VERSION}" \
+            --body "Version bump for the released jar v${MN2PDF_VERSION}."
+          gh pr merge --rebase --auto --head "release/v${MN2PDF_VERSION}"
 
       - if: failure()
         uses: JasonEtco/create-an-issue@v2
