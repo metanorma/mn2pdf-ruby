@@ -3,11 +3,19 @@ require "pathname"
 require "rbconfig"
 
 module Jvm
-  MN2PDF_JAR_PATH = Pathname.new(__FILE__)
-    .dirname
-    .join("../../bin/mn2pdf.jar")
-    .realpath
-  DEFAULT_JAVA_OPTS = %w[-Xss10m -Xmx3g -Djava.awt.headless=true -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0].freeze
+  # Shareable so non-main Ractors (fractor workers) may read them
+  # (metanorma/mn2pdf#499).
+  MN2PDF_JAR_PATH = Ractor.make_shareable(
+    Pathname.new(__FILE__)
+      .dirname
+      .join("../../bin/mn2pdf.jar")
+      .realpath,
+  )
+  DEFAULT_JAVA_OPTS = Ractor.make_shareable(
+    %w[-Xss10m -Xmx3g -Djava.awt.headless=true -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0].freeze,
+  )
+  # RbConfig::CONFIG is not shareable; snapshot the one value read here.
+  HOST_OS = Ractor.make_shareable(RbConfig::CONFIG["host_os"].dup)
 
   def self.to_bytes(value)
     case value[-1].downcase
@@ -42,7 +50,7 @@ module Jvm
     ensure_java_opts(result, "-Xss", to_bytes("10m"))
     ensure_java_opts(result, "-Xmx", to_bytes("3g"))
 
-    if RbConfig::CONFIG["host_os"].match?(/darwin|mac os/)
+    if HOST_OS.match?(/darwin|mac os/)
       result << "-Dapple.awt.UIElement=true"
     end
 
