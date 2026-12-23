@@ -13,24 +13,28 @@ require "tmpdir"
 # Ractor, later examples in it can fail on lazy class-level state, so the
 # suite process never creates one.
 RSpec.describe "Ractor conformance" do
-  RESULT_MARKER = "__RACTOR_CONFORMANCE_RESULT__"
-
-  # Runs the block inside Ractor.new in a fresh process and returns its
-  # printed result. Ractor#take became Ractor#value in Ruby 4.0.
+  # Runs the block inside Ractor.new in a fresh process and returns the
+  # result the block computed. Ractor#take became Ractor#value in Ruby 4.0.
   #
-  # The API itself prints the java command line (and warnings) to stdout, so
-  # the result is delimited by a marker and everything before it is ignored.
+  # The result is handed back through a file, not stdout: mn2pdf prints the
+  # java command line to $stdout, and on Ruby 3.4 every Ractor gets its own
+  # buffered $stdout (rb_io_prep_stdout) that neither Process.spawn's
+  # prefork flush nor the ractor's termination flush synchronously, so that
+  # output can land after the parent has already printed.
   def in_child_ractor(args, body)
-    script = +"require \"mn2pdf\"\nrequire \"mn2pdf/version\"\n"
-    script << "ractor = Ractor.new(*#{args.inspect}) { |*a| #{body} }\n"
-    script << "result = RUBY_VERSION.start_with?('3.') ? ractor.take : ractor.value\n"
-    script << "print(\"#{RESULT_MARKER}\", result)\n"
+    Dir.mktmpdir do |dir|
+      result_path = File.join(dir, "result")
+      script = +"require \"mn2pdf\"\nrequire \"mn2pdf/version\"\n"
+      script << "ractor = Ractor.new(*#{args.inspect}) { |*a| #{body} }\n"
+      script << "result = RUBY_VERSION.start_with?('3.') ? ractor.take : ractor.value\n"
+      script << "File.write(#{result_path.inspect}, result.to_s)\n"
 
-    lib = File.expand_path("../lib", __dir__)
-    out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", script)
-    raise "#{err}#{out}" unless status.success?
+      lib = File.expand_path("../lib", __dir__)
+      out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", script)
+      raise "#{err}#{out}" unless status.success?
 
-    out.split(RESULT_MARKER).last
+      File.read(result_path)
+    end
   end
 
   let(:sample_xml) do
